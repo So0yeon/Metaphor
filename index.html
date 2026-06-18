@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="description" content="흐려진 기억을 복원하며 마음을 읽어내는 감성 추리 동화 게임" />
+<title>파란 종이학의 비밀</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap" rel="stylesheet" />
+
+<style>
+/* =========================================================================
+   파란 종이학의 비밀  (단일 HTML · 서버/DB/로그인/AI 없음)
+   핵심 루프: 흐려진 기억 → 탐색(단서·종이학) → 마음 읽기 → '복원'(색·빛이 차오름)
+   ========================================================================= */
+:root{
+  --night-0:#070b1f; --night-1:#0d1330; --night-2:#161e47;
+  --ink:#eef1fb; --ink-soft:#aeb6da;
+  --crane:#9cc0ff; --crane-deep:#5f86d6;
+  --lantern:#ffcf85; --lantern-glow:#ffb24d;
+  --warm:#ffd9a0; --cool:#9fc3ff; --good:#86dcc4; --miss:#e7a3ad;
+  --line:rgba(156,192,255,.20); --card:rgba(22,30,71,.66);
+  --shadow:0 24px 60px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box;}
+html,body{height:100%;}
+body{
+  margin:0; color:var(--ink);
+  font-family:"Gowun Batang","Nanum Myeongjo","Apple SD Gothic Neo",serif;
+  line-height:1.7; -webkit-font-smoothing:antialiased; overflow-x:hidden;
+  min-height:100vh;
+  background:
+    radial-gradient(1200px 700px at 78% -10%, #1c2557 0%, transparent 60%),
+    radial-gradient(900px 600px at 10% 110%, #142046 0%, transparent 55%),
+    linear-gradient(180deg, var(--night-1) 0%, var(--night-0) 100%);
+  background-attachment:fixed;
+}
+/* 별 배경 */
+#stars{position:fixed; inset:0; z-index:0; pointer-events:none;}
+.star{position:absolute; border-radius:50%; background:#fff; opacity:.5;
+  animation:tw var(--dur,4s) ease-in-out infinite; animation-delay:var(--delay,0s);}
+@keyframes tw{0%,100%{opacity:.15; transform:scale(.7);}50%{opacity:.95; transform:scale(1.2);}}
+.drift{position:fixed; z-index:0; width:120px; opacity:.08; pointer-events:none;
+  top:12%; left:-150px; animation:drift 52s linear infinite;}
+@keyframes drift{0%{transform:translate(-150px,0) rotate(-6deg);}100%{transform:translate(120vw,40px) rotate(6deg);}}
+
+#app{position:relative; z-index:1; max-width:700px; margin:0 auto;
+  padding:34px 18px 64px; min-height:100vh; display:flex; flex-direction:column; justify-content:center;}
+.fade{animation:fade .7s ease both;}
+@keyframes fade{from{opacity:0; transform:translateY(14px);}to{opacity:1; transform:translateY(0);}}
+
+.card{background:var(--card); border:1px solid var(--line); border-radius:22px;
+  padding:28px 26px; box-shadow:var(--shadow); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);}
+
+/* 제목 */
+.title-wrap{text-align:center;}
+.title-crane{width:120px; margin:0 auto 8px; display:block; filter:drop-shadow(0 0 18px rgba(156,192,255,.45));}
+.eyebrow{color:var(--crane); letter-spacing:.3em; font-size:.76rem; margin:0 0 14px;}
+h1.title{font-size:clamp(2.1rem,7vw,3rem); margin:0 0 6px; font-weight:700; letter-spacing:.02em;
+  background:linear-gradient(180deg,#fff 0%,var(--crane) 120%); -webkit-background-clip:text; background-clip:text; color:transparent;}
+.subtitle{color:var(--ink-soft); margin:0 0 24px;}
+.intro-quote{color:var(--ink-soft); font-size:.98rem; line-height:1.95; max-width:460px; margin:0 auto 28px; font-style:italic;}
+
+/* 버튼 */
+.btn{font-family:inherit; font-size:1rem; cursor:pointer; border:1px solid var(--line);
+  border-radius:14px; background:rgba(156,192,255,.08); color:var(--ink);
+  padding:13px 20px; transition:transform .15s, background .2s, border-color .2s;}
+.btn:hover{background:rgba(156,192,255,.18); border-color:var(--crane); transform:translateY(-2px);}
+.btn:focus-visible{outline:2px solid var(--crane); outline-offset:3px;}
+.btn:disabled{cursor:default; transform:none;}
+.btn-primary{background:linear-gradient(180deg,rgba(255,207,133,.22),rgba(255,178,77,.12));
+  border-color:rgba(255,207,133,.5); color:#fff; font-weight:700;}
+.btn-primary:hover{background:linear-gradient(180deg,rgba(255,207,133,.34),rgba(255,178,77,.2));}
+.btn-ghost{background:transparent; font-size:.9rem; padding:9px 16px;}
+.btn-row{display:flex; gap:12px; flex-wrap:wrap; justify-content:center; margin-top:6px;}
+
+/* 상단 HUD: 별자리 + 등불 */
+.hud{display:flex; align-items:flex-start; justify-content:space-between; gap:14px; margin-bottom:14px;}
+.chapter{color:var(--crane); font-size:.72rem; letter-spacing:.16em; display:block; margin-bottom:3px;}
+.counter{font-size:.82rem; color:var(--ink-soft);}
+.lanterns{display:flex; gap:6px; justify-content:flex-end;}
+.lantern{width:18px; height:22px; transition:opacity .4s, filter .4s;}
+.lantern.out{opacity:.2; filter:grayscale(1) brightness(.6);}
+.constel{width:100%; height:74px; display:block; margin:2px 0 16px; opacity:.95;}
+
+/* 기억 디오라마(그림) */
+.diorama-wrap{position:relative; border-radius:16px; overflow:hidden; border:1px solid var(--line);
+  background:radial-gradient(120% 120% at 50% 20%, #1a2350, #0a0f28); margin-bottom:14px;}
+.diorama{display:block; width:100%; height:auto;
+  filter:grayscale(.92) brightness(.62) blur(.4px); transition:filter 1.1s ease;}
+.diorama-wrap.solved .diorama{filter:none;}
+.fog{position:absolute; inset:0; background:radial-gradient(120% 120% at 50% 40%, rgba(120,130,170,.05), rgba(8,11,31,.55));
+  transition:opacity 1.1s ease; pointer-events:none;}
+.diorama-wrap.solved .fog{opacity:0;}
+/* 복원 시 번지는 빛 */
+.bloom{position:absolute; left:50%; top:48%; width:10px; height:10px; border-radius:50%;
+  transform:translate(-50%,-50%); pointer-events:none; opacity:0;}
+.diorama-wrap.solved .bloom{animation:bloom 1.2s ease forwards;}
+@keyframes bloom{0%{opacity:.9; box-shadow:0 0 0 0 rgba(255,224,170,.5);}100%{opacity:0; box-shadow:0 0 0 460px rgba(255,224,170,0);}}
+/* 숨은 종이학 */
+.hidden-crane{position:absolute; width:34px; cursor:pointer; opacity:.5;
+  transition:transform .25s, opacity .25s; filter:drop-shadow(0 0 6px rgba(156,192,255,.6));}
+.hidden-crane:hover{transform:scale(1.18); opacity:.9;}
+.hidden-crane.found{opacity:.95; animation:foundpop .5s ease;}
+@keyframes foundpop{0%{transform:scale(1);}40%{transform:scale(1.5);}100%{transform:scale(1.05);}}
+.sparkle{position:absolute; color:var(--crane); font-size:.8rem; pointer-events:none;
+  animation:rise 1s ease forwards;}
+@keyframes rise{0%{opacity:0; transform:translateY(6px);}30%{opacity:1;}100%{opacity:0; transform:translateY(-22px);}}
+
+.scene{color:var(--ink-soft); font-size:.96rem; margin:0 0 8px;}
+.clue-line{color:var(--warm); font-size:.92rem; font-style:italic; margin:6px 0 4px; min-height:1.2em;}
+.memory-line{position:relative; text-align:center; color:#fff;
+  font-size:clamp(1.15rem,4.4vw,1.45rem); line-height:1.75; margin:8px 0; padding:16px 12px;}
+.memory-line::before{content:'\201C'; color:var(--crane); opacity:.5;}
+.memory-line::after{content:'\201D'; color:var(--crane); opacity:.5;}
+.prompt{text-align:center; color:var(--ink-soft); font-size:.92rem; margin:10px 0 12px;}
+
+.choices{display:flex; flex-direction:column; gap:9px;}
+.choice{text-align:left; width:100%; padding:14px 17px; font-size:1rem;}
+.choice.is-correct{border-color:var(--good); background:rgba(134,220,196,.16); color:#eafff8;}
+.choice.is-wrong{border-color:var(--miss); background:rgba(231,163,173,.14); color:#ffd9de; opacity:.75;}
+.choice.lock{opacity:.4; cursor:default;}
+
+.nudge{text-align:center; color:var(--miss); font-size:.9rem; margin:12px 0 2px;}
+.explain{background:rgba(156,192,255,.07); border-left:3px solid var(--crane); border-radius:10px;
+  padding:15px 17px; margin:14px 0 16px; font-size:.97rem;}
+.restored-note{text-align:center; color:var(--good); font-size:.95rem; margin:6px 0 14px;}
+
+/* 추리/연결 퍼즐 */
+.frag{display:flex; flex-direction:column; gap:10px; margin:6px 0 16px;}
+.frag-item{display:flex; align-items:center; gap:12px; text-align:left; padding:13px 16px; font-size:.98rem;}
+.frag-item .dot{width:14px; height:14px; border-radius:50%; border:1px solid var(--crane); flex:0 0 auto;}
+.frag-item.sel{border-color:var(--crane); background:rgba(156,192,255,.16);}
+.frag-item.sel .dot{background:var(--crane); box-shadow:0 0 10px var(--crane);}
+.frag-item.right{border-color:var(--good); background:rgba(134,220,196,.14);}
+.frag-item.wrongpick{border-color:var(--miss);}
+
+/* 진실 · 엔딩 본문 */
+.story{font-size:1.05rem; line-height:2; white-space:pre-line; text-align:center; margin:10px 0 24px;}
+.story-quote{color:var(--crane); font-style:italic;}
+.section-eyebrow{text-align:center; color:var(--crane); letter-spacing:.22em; font-size:.76rem; margin:0 0 16px;}
+
+/* 위로 카드 */
+.deck-group{margin-bottom:18px;}
+.deck-label{color:var(--ink-soft); font-size:.82rem; letter-spacing:.1em; margin:0 0 9px;}
+.deck{display:flex; flex-wrap:wrap; gap:8px;}
+.chip{font-family:inherit; cursor:pointer; font-size:.95rem; border:1px solid var(--line);
+  border-radius:999px; padding:9px 16px; background:rgba(156,192,255,.06); color:var(--ink);
+  transition:transform .12s, background .2s, border-color .2s;}
+.chip:hover{transform:translateY(-2px); border-color:var(--crane);}
+.chip.sel{background:rgba(156,192,255,.24); border-color:var(--crane); color:#fff; box-shadow:0 0 14px rgba(156,192,255,.3);}
+.made-line{text-align:center; font-size:clamp(1.15rem,4.6vw,1.5rem); line-height:1.8; margin:8px 0 22px; min-height:2.2em;}
+.made-line .glow{color:var(--crane); text-shadow:0 0 18px rgba(156,192,255,.6);}
+
+.over-noise{font-size:clamp(1.4rem,5.5vw,2rem); text-align:center; color:#cfd6f2; margin:8px 0 10px;}
+.over-sub{text-align:center; color:var(--ink-soft); margin-bottom:24px;}
+.hint{text-align:center; color:var(--ink-soft); font-size:.82rem; margin-top:16px;}
+
+@media (max-width:480px){
+  #app{padding:22px 12px 48px;}
+  .card{padding:22px 16px; border-radius:18px;}
+  .hud{flex-wrap:wrap;}
+}
+@media (prefers-reduced-motion:reduce){
+  .star,.drift,.fade,.bloom,.sparkle{animation:none !important;}
+  .diorama{transition:none;}
+}
+</style>
+</head>
+<body>
+<div id="stars" aria-hidden="true"></div>
+<div class="drift" id="driftCrane" aria-hidden="true"></div>
+<main id="app" role="main"></main>
+
+<script>
+"use strict";
+
+/* =========================================================================
+   1) 공통 SVG (종이학 · 등불)
+   ========================================================================= */
+function craneSVG(color){
+  color = color || "var(--crane)";
+  return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g fill="${color}">
+    <polygon points="50,46 10,40 47,62" opacity="0.9"/><polygon points="50,46 90,40 53,62" opacity="0.9"/>
+    <polygon points="47,50 31,12 41,52"/><polygon points="31,12 22,16 33,20"/>
+    <polygon points="53,52 86,72 56,58"/><polygon points="44,58 56,58 50,78"/></g></svg>`;
+}
+function lanternSVG(){
+  return `<svg viewBox="0 0 24 30" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <rect x="8" y="1" width="8" height="2.4" rx="1" fill="var(--lantern)"/>
+    <path d="M5 6 Q12 1 19 6 L19 22 Q12 28 5 22 Z" fill="var(--lantern)" opacity="0.92"/>
+    <ellipse cx="12" cy="14" rx="3" ry="4.5" fill="var(--lantern-glow)"/></svg>`;
+}
+
+/* =========================================================================
+   2) 기억 디오라마 — 각 기억의 '중심 그림(비유의 대상)'을 그린다.
+      흐려진 상태로 시작했다가, 마음을 제대로 읽으면 색과 빛이 차오른다.
+   ========================================================================= */
+function diorama(motif, accent){
+  accent = accent || "#ffd9a0";
+  const sky = `<rect width="300" height="170" fill="url(#sky)"/>
+    <circle cx="46" cy="34" r="1.4" fill="#fff" opacity=".8"/>
+    <circle cx="250" cy="28" r="1.2" fill="#fff" opacity=".7"/>
+    <circle cx="200" cy="46" r="1" fill="#fff" opacity=".6"/>
+    <circle cx="92" cy="22" r="1" fill="#fff" opacity=".6"/>`;
+  let body = "";
+  switch(motif){
+    case "bread": body = `
+      <ellipse cx="150" cy="120" rx="64" ry="30" fill="${accent}"/>
+      <ellipse cx="150" cy="113" rx="64" ry="26" fill="#ffe9c4"/>
+      <path d="M118 96 q6 -22 0 -34 M150 92 q6 -24 0 -38 M182 96 q6 -22 0 -34"
+        stroke="#ffe9c4" stroke-width="3" fill="none" stroke-linecap="round" opacity=".8"/>`; break;
+    case "balloon": body = `
+      <ellipse cx="150" cy="74" rx="36" ry="42" fill="${accent}"/>
+      <polygon points="150,116 144,124 156,124" fill="${accent}"/>
+      <path d="M150 124 q14 22 -2 40" stroke="#ffe9c4" stroke-width="1.5" fill="none"/>`; break;
+    case "window": body = `
+      <rect x="96" y="58" width="108" height="84" rx="6" fill="#0c1230" stroke="${accent}" stroke-width="3"/>
+      <line x1="150" y1="58" x2="150" y2="142" stroke="${accent}" stroke-width="2"/>
+      <line x1="96" y1="100" x2="204" y2="100" stroke="${accent}" stroke-width="2"/>
+      <path d="M108 132 a42 42 0 0 1 84 0" stroke="#ff9d9d" stroke-width="3" fill="none"/>
+      <path d="M116 132 a34 34 0 0 1 68 0" stroke="#ffd9a0" stroke-width="3" fill="none"/>
+      <path d="M124 132 a26 26 0 0 1 52 0" stroke="#9fe0a0" stroke-width="3" fill="none"/>`; break;
+    case "lighthouse": body = `
+      <polygon points="150,52 134,140 166,140" fill="#dfe6ff"/>
+      <rect x="140" y="48" width="20" height="16" rx="3" fill="${accent}"/>
+      <circle cx="150" cy="56" r="6" fill="#fff"/>
+      <polygon points="150,56 230,30 230,82" fill="${accent}" opacity=".25"/>
+      <polygon points="150,56 70,30 70,82" fill="${accent}" opacity=".25"/>`; break;
+    case "sun": body = `
+      <circle cx="150" cy="92" r="30" fill="${accent}"/>
+      <g stroke="${accent}" stroke-width="3" stroke-linecap="round">
+      <line x1="150" y1="40" x2="150" y2="54"/><line x1="150" y1="130" x2="150" y2="144"/>
+      <line x1="98" y1="92" x2="112" y2="92"/><line x1="188" y1="92" x2="202" y2="92"/>
+      <line x1="113" y1="55" x2="123" y2="65"/><line x1="177" y1="119" x2="187" y2="129"/>
+      <line x1="187" y1="55" x2="177" y2="65"/><line x1="123" y1="119" x2="113" y2="129"/></g>`; break;
+    case "thread": body = `
+      <circle cx="108" cy="96" r="9" fill="${accent}"/><circle cx="192" cy="96" r="9" fill="${accent}"/>
+      <path d="M117 96 q20 -34 40 0 q20 34 35 0" stroke="${accent}" stroke-width="2.4" fill="none" stroke-linecap="round"/>`; break;
+    case "feather": body = `
+      <path d="M150 50 q26 30 0 92 q-26 -62 0 -92Z" fill="${accent}"/>
+      <line x1="150" y1="56" x2="150" y2="138" stroke="#0c1230" stroke-width="1.5"/>`; break;
+    case "tree": body = `
+      <rect x="146" y="104" width="8" height="40" fill="#caa37a"/>
+      <circle cx="150" cy="86" r="34" fill="${accent}"/>
+      <ellipse cx="150" cy="150" rx="80" ry="8" fill="#0c1230" opacity=".5"/>`; break;
+    case "thorn": body = `
+      <path d="M96 132 q54 -64 108 -78" stroke="${accent}" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <g fill="${accent}"><polygon points="130,108 124,96 138,102"/><polygon points="158,90 152,78 166,84"/>
+      <polygon points="118,118 112,130 126,124"/><polygon points="146,98 140,110 154,104"/></g>`; break;
+    case "drawer": body = `
+      <rect x="100" y="70" width="100" height="70" rx="5" fill="#2a2138" stroke="${accent}" stroke-width="2"/>
+      <rect x="108" y="104" width="84" height="30" rx="3" fill="#0c1230"/>
+      <circle cx="150" cy="119" r="3.5" fill="${accent}"/>
+      <g transform="translate(135,80) scale(0.3)" opacity=".55">${craneSVG("#9cc0ff")}</g>`; break;
+    case "wall": body = `
+      <circle cx="112" cy="86" r="12" fill="${accent}"/><rect x="103" y="100" width="18" height="34" rx="6" fill="${accent}"/>
+      <circle cx="188" cy="86" r="12" fill="#8aa0d6"/><rect x="179" y="100" width="18" height="34" rx="6" fill="#8aa0d6"/>
+      <rect x="147" y="52" width="6" height="92" fill="#cfe0ff" opacity=".5"/>`; break;
+    case "stone": body = `
+      <ellipse cx="150" cy="84" rx="22" ry="18" fill="${accent}"/>
+      <path d="M150 104 q0 24 0 36" stroke="${accent}" stroke-width="2" fill="none" opacity=".6"/>
+      <g stroke="#6f7fb0" stroke-width="2" fill="none" opacity=".7">
+      <path d="M120 140 q30 -12 60 0"/><path d="M108 132 q42 -16 84 0"/></g>`; break;
+    case "ice": body = `
+      <polygon points="150,52 178,92 150,132 122,92" fill="${accent}" opacity=".85"/>
+      <line x1="150" y1="52" x2="150" y2="132" stroke="#fff" stroke-width="1.5" opacity=".6"/>
+      <line x1="122" y1="92" x2="178" y2="92" stroke="#fff" stroke-width="1.5" opacity=".6"/>`; break;
+    case "wind": body = `
+      <g stroke="${accent}" stroke-width="3" fill="none" stroke-linecap="round" opacity=".85">
+      <path d="M86 76 q60 -16 96 0 q22 8 -2 18"/><path d="M80 102 q70 -14 110 2 q26 10 -4 20"/>
+      <path d="M96 128 q54 -12 90 2"/></g>`; break;
+    case "seat": body = `
+      <rect x="124" y="96" width="52" height="10" rx="3" fill="${accent}"/>
+      <rect x="124" y="60" width="10" height="40" rx="3" fill="${accent}"/>
+      <rect x="128" y="106" width="8" height="34" fill="${accent}"/>
+      <rect x="164" y="106" width="8" height="34" fill="${accent}"/>`; break;
+    case "shell": body = `
+      <path d="M150 132 q-46 -2 -46 -44 a46 30 0 0 1 92 0 q0 42 -46 44Z" fill="${accent}"/>
+      <g stroke="#0c1230" stroke-width="1.4" opacity=".5"><path d="M150 132 L122 92"/><path d="M150 132 L150 88"/><path d="M150 132 L178 92"/></g>`; break;
+    case "match": body = `
+      <line x1="138" y1="60" x2="160" y2="138" stroke="#caa37a" stroke-width="6" stroke-linecap="round"/>
+      <circle cx="136" cy="56" r="9" fill="${accent}"/>
+      <g stroke="#9fc3ff" stroke-width="2" stroke-linecap="round" opacity=".7">
+      <line x1="100" y1="50" x2="92" y2="70"/><line x1="180" y1="46" x2="172" y2="66"/>
+      <line x1="210" y1="70" x2="202" y2="92"/><line x1="120" y1="86" x2="112" y2="108"/></g>`; break;
+    case "crane_glow": body = `
+      <g transform="translate(98,46) scale(1.05)">${craneSVG(accent)}</g>
+      <circle cx="150" cy="92" r="40" fill="${accent}" opacity=".12"/>
+      <g fill="#fff"><circle cx="150" cy="92" r="1.6"/><circle cx="166" cy="80" r="1.2"/><circle cx="134" cy="104" r="1.2"/></g>`; break;
+    case "crane": default: body = `<g transform="translate(98,44) scale(1.1)">${craneSVG(accent)}</g>`; break;
+  }
+  return `<svg class="diorama" viewBox="0 0 300 170" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#141d49"/><stop offset="1" stop-color="#0a0f28"/></linearGradient></defs>
+    ${sky}${body}</svg>`;
+}
+
+/* =========================================================================
+   3) 스무 개의 기억 — 한 소년의 성장 (행복→우정→갈등→상실→진실)
+      motif: 그림 / clue: '자세히 보기'로 드러나는 단서 / crane: 숨은 종이학 등장
+   ========================================================================= */
+const CHAPTERS = {1:"제1장 · 빛이 가득하던 날들",6:"제2장 · 나란히 걷던 시간",
+  11:"제3장 · 어긋나기 시작한 마음",16:"제4장 · 홀로 남은 자리",20:"마지막 장 · 잊고 있던 빛"};
+
+const MEMORIES = [
+ {motif:"bread", accent:"#ffd9a0", crane:true,
+  scene:"아침 햇살이 가득한 부엌. 한 아이가 엄마 곁에 앉아 있다.",
+  clue:"갓 구운 빵 냄새가 부엌을 가득 채우고, 창가엔 작은 파란 종이학이 햇빛을 받고 있다.",
+  line:"엄마의 목소리는 갓 구운 빵처럼 따뜻했다.",
+  choices:["포근하고 사랑받는 느낌","화가 나서 떨리는 느낌","무섭고 불안한 느낌","지루하고 따분한 느낌"],
+  answer:0, explain:"갓 구운 빵은 온기와 좋은 냄새로 마음을 편안하게 합니다. 사랑받고 보호받는 포근한 마음을 담은 표현이에요."},
+
+ {motif:"crane", accent:"#9cc0ff", crane:true,
+  scene:"마당의 햇빛 아래, 아이가 처음으로 종이학 접는 법을 배웠다.",
+  clue:"서툰 손끝에서 날개가 비뚤배뚤 접히지만, 아이의 눈은 반짝이고 있다.",
+  line:"처음 접은 종이학은 내 손안에서 작은 새처럼 살아났다.",
+  choices:["모든 것이 귀찮은 마음","무언가를 만들어낸 뿌듯함과 설렘","누군가가 미운 마음","잠이 쏟아지는 피곤함"],
+  answer:1, explain:"종이 한 장이 살아 있는 새처럼 느껴진 건, 스스로 무언가를 만들어낸 기쁨과 설렘 때문이에요."},
+
+ {motif:"balloon", accent:"#ffb6c8", crane:false,
+  scene:"생일날 저녁, 식탁 위에 케이크가 놓였다.",
+  clue:"촛불 너머로 가족들의 웃는 얼굴이 보이고, 마음이 자꾸만 위로 떠오르는 것 같다.",
+  line:"그날 내 마음은 풍선처럼 두둥실 떠올랐다.",
+  choices:["바닥으로 가라앉는 슬픔","답답하게 막힌 마음","기쁨으로 한껏 부푼 마음","차갑게 식은 마음"],
+  answer:2, explain:"풍선이 가볍게 떠오르듯, 기쁨으로 가득 차 들뜬 마음을 표현한 거예요."},
+
+ {motif:"window", accent:"#cfe0ff", crane:false,
+  scene:"비가 갠 오후, 아이는 창밖에 걸린 무지개를 바라보았다.",
+  clue:"빗방울이 멎고, 막 닦아낸 듯한 하늘이 환하게 펼쳐진다.",
+  line:"세상은 막 씻어낸 유리창처럼 반짝였다.",
+  choices:["흐릿하고 우울한 느낌","깨끗하고 맑은, 기분 좋은 느낌","시끄럽고 어수선한 느낌","두렵고 떨리는 느낌"],
+  answer:1, explain:"막 닦은 유리창은 티 없이 맑고 환하죠. 깨끗하게 갠 세상처럼 산뜻하고 행복한 마음을 나타내요."},
+
+ {motif:"lighthouse", accent:"#ffd9a0", crane:true,
+  scene:"잠들기 전, 머리맡에 파란 종이학들이 줄지어 놓여 있었다.",
+  clue:"어둠 속에서도 종이학들의 흰 날개가 가만히 빛을 머금고 있다.",
+  line:"종이학들은 밤새 나를 지켜주는 작은 등대 같았다.",
+  choices:["외롭고 쓸쓸한 마음","화가 치미는 마음","안심되고 보호받는 편안함","부끄러워 숨고 싶은 마음"],
+  answer:2, explain:"등대는 어둠 속에서 길을 지켜 줍니다. 곁을 지켜 주는 무언가 덕분에 안심하고 편안한 마음을 표현했어요."},
+
+ {motif:"sun", accent:"#ffd27a", crane:false,
+  scene:"새 학기 첫날, 옆자리에 한 아이가 앉았다.",
+  clue:"낯선 얼굴이지만, 그 아이가 웃자 교실이 한층 밝아진 듯하다.",
+  line:"그 아이의 웃음은 처음 만난 햇살처럼 낯설고도 환했다.",
+  choices:["지긋지긋한 미움","새로운 만남에 대한 설렘과 호기심","깊은 절망","무서운 공포"],
+  answer:1, explain:"낯설지만 환한 햇살처럼, 새 친구를 만난 설렘과 호기심을 담은 표현이에요."},
+
+ {motif:"thread", accent:"#9fe0c0", crane:true,
+  scene:"쉬는 시간, 두 아이는 책상 위에서 함께 종이학을 접었다.",
+  clue:"누가 먼저랄 것도 없이 이야기가 끊이지 않고 술술 이어진다.",
+  line:"우리 사이의 말은 실처럼 술술 풀려 나왔다.",
+  choices:["말문이 막혀 답답한 느낌","마음이 잘 통해 즐거운 느낌","싸우고 싶은 느낌","외면하고 싶은 느낌"],
+  answer:1, explain:"실이 막힘없이 풀리듯, 대화가 즐겁고 자연스럽게 이어지는 가까운 마음을 표현했어요."},
+
+ {motif:"crane", accent:"#9cc0ff", crane:true,
+  scene:"어느 날, 친구가 손바닥 위에 파란 종이학 하나를 올려 주었다.",
+  clue:"\"이건 우리 둘만의 비밀이야.\" 친구가 속삭이며 종이학을 건넸다.",
+  line:"그 작은 종이학은 우리 둘만 아는 약속의 도장 같았다.",
+  choices:["서로를 향한 미움","곧 헤어질 거라는 불안","둘만의 특별한 약속과 믿음","아무 의미 없는 지루함"],
+  answer:2, explain:"도장은 약속의 표시예요. 둘만 아는 비밀스러운 약속과 믿음을 나타낸 표현이에요."},
+
+ {motif:"feather", accent:"#cfe0ff", crane:false,
+  scene:"운동장에서 두 아이가 나란히 달렸다.",
+  clue:"바람이 등을 밀어 주는 것 같고, 발이 땅에 닿는지도 모를 만큼 가볍다.",
+  line:"함께 달릴 때 내 발은 깃털을 단 것처럼 가벼웠다.",
+  choices:["무겁고 지친 마음","즐겁고 신나서 들뜬 마음","두렵고 떨리는 마음","화가 난 마음"],
+  answer:1, explain:"깃털처럼 가볍다는 건, 마음이 즐겁고 신나서 몸까지 가벼워진 느낌을 표현한 거예요."},
+
+ {motif:"tree", accent:"#9fe0a0", crane:false,
+  scene:"노을 지는 하굣길, 두 아이가 그림자를 길게 늘이며 걸었다.",
+  clue:"두 그림자가 어찌나 붙어 있는지, 멀리서 보면 한 그루 나무처럼 보인다.",
+  line:"우리 그림자는 한 그루 나무처럼 나란히 붙어 있었다.",
+  choices:["떨어질 수 없을 만큼 가까운 사이","서로 멀어지고 싶은 마음","누군가를 속이려는 마음","혼자이고 싶은 마음"],
+  answer:0, explain:"한 그루 나무처럼 붙어 있는 그림자는, 둘이 무척 가깝고 가까이 있고 싶은 마음을 보여 줘요."},
+
+ {motif:"thorn", accent:"#e7a3ad", crane:false,
+  scene:"사소한 오해로, 두 아이가 처음으로 말다툼을 했다.",
+  clue:"나도 모르게 튀어나온 말이, 친구의 표정을 굳게 만든다.",
+  line:"내 말은 가시처럼 돋아 친구를 찔렀다.",
+  choices:["다정하게 위로하는 마음","화가 나서 상대를 아프게 한 마음","즐겁게 장난치는 마음","차분하게 설명하는 마음"],
+  answer:1, explain:"가시는 닿으면 아프게 합니다. 화가 난 말이 상대의 마음을 찌르고 상처 준 상황을 표현했어요."},
+
+ {motif:"drawer", accent:"#8aa0d6", crane:true,
+  scene:"다툰 그날 밤, 아이는 파란 종이학을 서랍 깊숙이 넣어 버렸다.",
+  clue:"서랍이 닫히는 소리와 함께, 종이학의 날개도 어둠 속에 갇혔다.",
+  line:"파란 종이학은 서랍 속에서 접힌 날개를 펴지 못했다.",
+  choices:["훨훨 날아갈 듯 자유로운 마음","멈춰 버린 마음, 화해하지 못한 답답함","새로운 시작에 대한 기대","배부르고 만족스러운 마음"],
+  answer:1, explain:"날개를 펴지 못한 종이학은, 굳어 버려 앞으로 나아가지 못하는 답답한 마음을 나타내요."},
+
+ {motif:"wall", accent:"#cfe0ff", crane:false,
+  scene:"다음 날 교실에서, 둘은 서로를 못 본 척했다.",
+  clue:"바로 옆에 있는데도, 손을 뻗으면 차가운 무언가에 막힐 것만 같다.",
+  line:"우리 사이엔 보이지 않는 유리벽이 생겼다.",
+  choices:["가까웠지만 이제 다가갈 수 없는 거리감","더없이 가까워진 사이","즐겁게 노는 사이","처음 만난 설렘"],
+  answer:0, explain:"유리벽은 보이지만 통과할 수 없죠. 서로 보이지만 다가가지 못하는 멀어진 마음을 표현했어요."},
+
+ {motif:"stone", accent:"#8aa0d6", crane:false,
+  scene:"그날 밤, 아이는 이불 속에서 몇 번이고 뒤척였다.",
+  clue:"낮에 내뱉은 한마디가 자꾸만 떠올라, 가슴 한구석이 묵직하다.",
+  line:"그 말 한마디가 내 가슴에 돌멩이처럼 가라앉았다.",
+  choices:["가볍고 홀가분한 느낌","신나고 들뜬 느낌","후회로 마음이 무겁게 짓눌리는 느낌","아무렇지 않은 느낌"],
+  answer:2, explain:"돌멩이가 가라앉듯, 후회가 마음을 묵직하게 짓누르는 무거운 느낌을 표현했어요."},
+
+ {motif:"ice", accent:"#bfe0ff", crane:false,
+  scene:"화해할 기회를 찾지 못한 채, 조용히 시간이 흘렀다.",
+  clue:"미안하다는 말이 입술까지 올라왔다가, 그대로 굳어 버린다.",
+  line:"사과의 말은 입안에서 얼음처럼 굳어 버렸다.",
+  choices:["신나게 떠드는 마음","미안하지만 차마 꺼내지 못하는 마음","화가 나 소리치는 마음","즐겁게 웃는 마음"],
+  answer:1, explain:"얼음처럼 굳었다는 건, 미안한 마음은 있지만 차마 입 밖으로 꺼내지 못하는 답답함을 표현한 거예요."},
+
+ {motif:"wind", accent:"#9fc3ff", crane:false,
+  scene:"어느 날, 친구가 멀리 이사를 간다는 소식이 들려왔다.",
+  clue:"준비할 새도 없이 들려온 소식이, 가슴을 차갑게 스치고 지나간다.",
+  line:"그 소식은 한겨울 바람처럼 내 가슴을 훑고 지나갔다.",
+  choices:["시리고 허전한 충격","따뜻하고 포근한 위안","신나는 기대감","우습고 가벼운 기분"],
+  answer:0, explain:"한겨울 바람은 차갑고 시려요. 갑작스러운 이별 소식에 시리고 허전해진 마음을 나타내요."},
+
+ {motif:"seat", accent:"#8aa0d6", crane:false,
+  scene:"친구가 떠난 뒤, 옆자리가 텅 비었다.",
+  clue:"늘 누군가 있던 자리에 아무도 없으니, 교실이 유난히 조용하게 느껴진다.",
+  line:"옆자리는 불 꺼진 방처럼 조용했다.",
+  choices:["시끌벅적 즐거운 마음","허전하고 쓸쓸한 마음","두근거리는 설렘","화가 난 마음"],
+  answer:1, explain:"불 꺼진 방처럼 조용하다는 건, 함께였던 자리가 비어 허전하고 쓸쓸한 마음을 표현한 거예요."},
+
+ {motif:"shell", accent:"#a8b6e0", crane:false,
+  scene:"아이는 점점 말이 없어졌다.",
+  clue:"누가 말을 걸어도 대답이 점점 짧아지고, 마음의 문이 조용히 닫힌다.",
+  line:"내 마음은 점점 닫히는 조개껍데기 같았다.",
+  choices:["활짝 열린 자유로운 마음","스스로 마음을 닫고 움츠러드는 모습","즐겁게 노래하는 마음","새 친구를 사귀려는 마음"],
+  answer:1, explain:"닫히는 조개껍데기는, 더 상처받지 않으려 스스로 마음을 닫고 움츠러드는 모습을 보여 줘요."},
+
+ {motif:"match", accent:"#c9a06a", crane:false,
+  scene:"비 오는 날, 소년은 운동장 한쪽에 혼자 서 있었다.",
+  clue:"무엇을 해 보려 해도 도무지 힘이 나지 않는다. 마음에 불이 붙지 않는다.",
+  line:"내 마음은 비에 젖은 성냥이었다.",
+  choices:["무언가를 해낼 힘을 잃은 마음","신나는 일을 기다리는 마음","누군가를 놀리고 싶은 마음","새로운 도전을 기대하는 마음"],
+  answer:0, explain:"성냥은 불을 붙일 수 있어야 하지만, 젖으면 제 역할을 하지 못해요. 힘을 잃고 의기소침해진 마음을 나타냅니다."},
+
+ {motif:"crane_glow", accent:"#9cc0ff", crane:true,
+  scene:"마지막 기억. 먼지 쌓인 서랍을 연 소년의 손에, 빛바랜 파란 종이학이 들려 있었다.",
+  clue:"오래도록 잊고 있던 종이학. 그 구겨진 날개 사이로, 무언가 작은 빛이 흔들린다.",
+  line:"잊고 있던 종이학을 펴자, 구겨진 날개 사이에서 작은 별빛이 새어 나왔다.",
+  choices:["모든 것이 끝났다는 절망","잊고 있던 희망이 아직 마음속에 남아 있다는 깨달음","누군가를 원망하는 마음","아무 일도 없었다는 무관심"],
+  answer:1, explain:"구겨진 날개 사이로 새어 나온 별빛은, 잊고 지냈지만 마음속에 여전히 남아 있던 희망을 나타내요. 소년은 버림받은 것이 아니라, 스스로 마음을 닫고 자신 안의 빛을 잊고 있었을 뿐이었습니다."}
+];
+const TOTAL = MEMORIES.length;
+const CRANE_TOTAL = MEMORIES.filter(m=>m.crane).length; // 숨은 종이학이 등장하는 기억 수
+
+/* =========================================================================
+   4) 추리 퍼즐 — 흩어진 기억을 '같은 마음'끼리 잇기 (15번 기억 이후 1회)
+      외로움/그리움의 기억(인덱스 기준)을 모두 고르면 통과.
+   ========================================================================= */
+const LINK_PUZZLE = {
+  intro:"조각들이 점점 한 사람의 이야기처럼 보인다. 흩어진 기억 중, '혼자 남은 외로움'의 마음을 모두 이어 보자.",
+  items:[
+    {t:"옆자리는 불 꺼진 방처럼 조용했다.", lonely:true},
+    {t:"함께 달릴 때 내 발은 깃털을 단 것처럼 가벼웠다.", lonely:false},
+    {t:"내 마음은 점점 닫히는 조개껍데기 같았다.", lonely:true},
+    {t:"그 아이의 웃음은 처음 만난 햇살처럼 환했다.", lonely:false},
+    {t:"내 마음은 비에 젖은 성냥이었다.", lonely:true}
+  ]
+};
+
+/* =========================================================================
+   5) 위로 카드 (조합형 문장 생성)
+   ========================================================================= */
+const CARDS = {emotion:["희망","용기","위로","믿음"],
+  image:["별빛","등대","새벽","종이학","달빛","바다"],
+  action:["비춘다","날아오른다","이어진다","기다린다"]};
+function hasBatchim(w){const c=w.charCodeAt(w.length-1); if(c<0xAC00||c>0xD7A3)return false; return (c-0xAC00)%28!==0;}
+function topic(w){return w+(hasBatchim(w)?"은":"는");}
+function subj(w){return w+(hasBatchim(w)?"이":"가");}
+function obj(w){return w+(hasBatchim(w)?"을":"를");}
+function makeSentence(e,i,a){
+  const p={
+    "비춘다":[`${topic(e)} ${subj(i)} 되어 어두운 밤을 가만히 비춘다.`,`작은 ${i}처럼, ${topic(e)} 소년의 마음을 비춘다.`],
+    "날아오른다":[`${obj(e)} 품은 ${subj(i)} 밤하늘로 날아오른다.`,`${topic(e)} ${i}처럼 날개를 펴고 훨훨 날아오른다.`],
+    "이어진다":[`${topic(e)} ${i}처럼 너와 나의 마음을 잇는다.`,`흩어졌던 기억들이 ${subj(i)} 되어 별자리처럼 이어진다.`],
+    "기다린다":[`${topic(e)} ${subj(i)} 되어 조용히 아침을 기다린다.`,`${i} 곁에서, ${topic(e)} 다시 빛날 날을 기다린다.`]
+  };
+  const list=p[a]||[`${topic(e)} ${i}처럼 ${a}.`];
+  return list[Math.floor(Math.random()*list.length)];
+}
+let _sc={key:"",text:""};
+function sentenceStable(e,i,a){const k=e+"|"+i+"|"+a; if(_sc.key!==k)_sc={key:k,text:makeSentence(e,i,a)}; return _sc.text;}
+
+/* =========================================================================
+   6) 별자리 좌표 — 복원한 기억이 별로 새겨지고, 종이학 모양으로 이어진다.
+   ========================================================================= */
+const CONSTEL = [
+  [40,40],[70,30],[100,26],[130,30],[155,42],   // 왼쪽 날개 위
+  [150,55],[176,40],[206,30],[236,28],[262,40], // 오른쪽 날개 위
+  [150,55],[150,55],                            // 몸 중심(보강)
+  [120,50],[96,46],                             // 목
+  [78,38],[60,30],                              // 머리·부리
+  [168,58],[196,66],[222,76],[248,82]           // 꼬리
+].map(p=>({x:p[0],y:p[1]}));
+function constellationSVG(lit){
+  let dots="",lines="";
+  for(let i=0;i<CONSTEL.length;i++){
+    const on=i<lit; const c=CONSTEL[i];
+    dots+=`<circle cx="${c.x}" cy="${c.y}" r="${on?2.6:1.4}" fill="${on?'#fff':'#3a4575'}"
+      ${on?'opacity="1"':'opacity=".6"'} />`;
+    if(on&&i>0){const a=CONSTEL[i-1];lines+=`<line x1="${a.x}" y1="${a.y}" x2="${c.x}" y2="${c.y}"
+      stroke="#9cc0ff" stroke-width="1" opacity="${Math.min(.7, lit/TOTAL+.15)}"/>`;}
+  }
+  return `<svg class="constel" viewBox="0 0 300 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    ${lines}${dots}</svg>`;
+}
+
+/* =========================================================================
+   7) 상태 + 자동 저장
+   ========================================================================= */
+const SAVE_KEY="blue-crane-save-v2", MAX_LANTERN=5;
+let state=newState();
+function newState(){
+  return {screen:"title", index:0, lanterns:MAX_LANTERN,
+    clean:0,            // 첫 시도에 복원한 기억 수(=복원률 기준)
+    restored:0,         // 복원한 기억 수(별자리 점등 기준)
+    tries:0, solved:false, wrong:[], clueOpen:false, craneFound:false,
+    craneLog:0, cranesTapped:0, sawRealize:false, pendingRealize:false, sawLink:false,
+    linkSel:[], linkDone:false,
+    pick:{emotion:null,image:null,action:null}};
+}
+function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(state));}catch(e){}}
+function load(){try{const r=localStorage.getItem(SAVE_KEY);return r?JSON.parse(r):null;}catch(e){return null;}}
+function clearSave(){try{localStorage.removeItem(SAVE_KEY);}catch(e){}}
+
+/* =========================================================================
+   8) 렌더링
+   ========================================================================= */
+const app=document.getElementById("app");
+function render(){
+  let h="";
+  switch(state.screen){
+    case "title": h=viewTitle(); break;
+    case "memory": h=viewMemory(); break;
+    case "realize": h=viewRealize(); break;
+    case "link": h=viewLink(); break;
+    case "truth": h=viewTruth(); break;
+    case "consolation": h=viewConsolation(); break;
+    case "ending": h=viewEnding(); break;
+    case "gameover": h=viewGameOver(); break;
+  }
+  app.innerHTML=`<div class="fade">${h}</div>`;
+  bind();
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+function lanternsHTML(){let s="";for(let i=0;i<MAX_LANTERN;i++)s+=`<span class="lantern ${i>=state.lanterns?'out':''}">${lanternSVG()}</span>`;return s;}
+function chapterOf(n){if(n>=20)return CHAPTERS[20];if(n>=16)return CHAPTERS[16];if(n>=11)return CHAPTERS[11];if(n>=6)return CHAPTERS[6];return CHAPTERS[1];}
+
+function viewTitle(){
+  const s=load();
+  const mid=s&&["memory"].includes(s.screen)&&s.index<TOTAL;
+  return `<section class="card title-wrap">
+    <span class="title-crane">${craneSVG()}</span>
+    <p class="eyebrow">감정 수사대 · 미제 기억 사건</p>
+    <h1 class="title">파란 종이학의 비밀</h1>
+    <p class="subtitle">흐려진 기억을 되살리는, 조용한 밤의 이야기</p>
+    <p class="intro-quote">누군가의 마음이 사라지고 있다.<br/>남겨진 건 흐릿한 기억 조각들뿐.<br/><br/>
+      당신은 감정 수사대의 신입 조사관.<br/>기억 속 문장에 담긴 마음을 읽어내,<br/>흐려진 빛을 하나씩 되돌려 주세요.</p>
+    <div class="btn-row">
+      <button class="btn btn-primary" data-act="start">조사 시작하기</button>
+      ${mid?`<button class="btn" data-act="continue">이어서 하기 (${s.index+1}번째 기억)</button>`:``}
+    </div>
+    <p class="hint">기억 20개 · 약 20~25분 · 그림 속 숨은 파란 종이학을 찾아보세요 · 자동 저장</p>
+  </section>`;
+}
+
+function viewMemory(){
+  const m=MEMORIES[state.index], n=state.index+1;
+  const choices=m.choices.map((c,i)=>{
+    let cls="btn choice";
+    if(state.solved){ if(i===m.answer)cls+=" is-correct"; else if(state.wrong.includes(i))cls+=" is-wrong"; else cls+=" lock"; }
+    else if(state.wrong.includes(i))cls+=" is-wrong lock";
+    const dis=state.solved||state.wrong.includes(i)?"disabled":"";
+    return `<button class="${cls}" data-act="pick" data-i="${i}" ${dis}>${c}</button>`;
+  }).join("");
+
+  // 숨은 종이학 (crane 기억에서, 아직 복원 전이거나 후에도 탭 가능)
+  const hidden = m.crane ? `<img class="hidden-crane ${state.craneFound?'found':''}" data-act="findcrane"
+        style="right:12px; bottom:12px;" alt="숨은 종이학"
+        src="data:image/svg+xml;utf8,${encodeURIComponent(craneSVG('#9cc0ff'))}"/>` : ``;
+
+  const clueBtn = state.clueOpen
+    ? `<p class="clue-line">${m.clue}</p>`
+    : `<div class="btn-row" style="justify-content:flex-start;margin:4px 0 8px;">
+         <button class="btn btn-ghost" data-act="clue">자세히 들여다보기</button></div>`;
+
+  const afterSolve = state.solved ? `
+      <div class="explain">${m.explain}</div>
+      <p class="restored-note">✦ 기억 조각 ${n}이(가) 복원되었습니다 ✦</p>
+      <div class="btn-row"><button class="btn btn-primary" data-act="next">${n>=TOTAL?'마지막 빛을 들여다보기':'다음 기억으로'}</button></div>`
+    : `<p class="prompt">이 문장에 담긴 마음을 골라, 기억에 빛을 비춰 주세요.</p>
+       <div class="choices">${choices}</div>
+       ${state.wrong.length>0?`<p class="nudge">그 마음은 아닌 것 같다… 다시 들여다보자.</p>`:``}`;
+
+  return `<section class="card">
+    <div class="hud">
+      <div><span class="chapter">${chapterOf(n)}</span><span class="counter">기억 조각 ${n} / ${TOTAL} · 복원 ${state.restored}</span></div>
+      <div class="lanterns" title="마음의 등불">${lanternsHTML()}</div>
+    </div>
+    ${constellationSVG(state.restored)}
+    <div class="diorama-wrap ${state.solved?'solved':''}" id="dio">
+      ${diorama(m.motif, m.accent)}<div class="fog"></div><div class="bloom"></div>${hidden}
+    </div>
+    <p class="scene">${m.scene}</p>
+    ${clueBtn}
+    <p class="memory-line">${m.line}</p>
+    ${afterSolve}
+  </section>`;
+}
+
+function viewRealize(){
+  return `<section class="card title-wrap">
+    <span class="title-crane" style="width:90px">${craneSVG()}</span>
+    <p class="section-eyebrow">조사관의 직감</p>
+    <p class="story">잠깐 —
+이 파란 종이학, 어디선가 본 적이 있다.
+
+처음 빵 굽던 아침에도, 종이학을 처음 접던 마당에도,
+잠들기 전 머리맡에도… 같은 파란 종이학이 있었다.
+
+서로 다른 사람의 기억이라고 생각했는데,
+어째서 모든 기억에 같은 종이학이 있는 걸까?</p>
+    <div class="btn-row"><button class="btn btn-primary" data-act="closeRealize">계속 조사하기</button></div>
+  </section>`;
+}
+
+function viewLink(){
+  const done=state.linkDone;
+  const items=LINK_PUZZLE.items.map((it,i)=>{
+    let cls="btn frag-item";
+    if(done){ if(it.lonely)cls+=" right"; else if(state.linkSel.includes(i))cls+=" wrongpick"; }
+    else if(state.linkSel.includes(i))cls+=" sel";
+    const dis=done?"disabled":"";
+    return `<button class="${cls}" data-act="frag" data-i="${i}" ${dis}><span class="dot"></span><span>${it.t}</span></button>`;
+  }).join("");
+  const allRight = done && LINK_PUZZLE.items.every((it,i)=>it.lonely===state.linkSel.includes(i));
+  const foot = done
+    ? `<p class="restored-note" style="color:${allRight?'var(--good)':'var(--warm)'}">
+         ${allRight?'세 조각이 하나의 외로움으로 이어졌다.':'세 조각을 이어 보았다. 모두 같은 사람의 외로움처럼 느껴진다.'}</p>
+       <div class="btn-row"><button class="btn btn-primary" data-act="closeLink">계속 조사하기</button></div>`
+    : `<div class="btn-row"><button class="btn btn-primary" data-act="submitLink" ${state.linkSel.length?'':'disabled'}>마음 잇기</button></div>`;
+  return `<section class="card">
+    <p class="section-eyebrow">흩어진 마음 잇기</p>
+    <p class="scene" style="text-align:center">${LINK_PUZZLE.intro}</p>
+    <div class="frag">${items}</div>
+    ${foot}
+  </section>`;
+}
+
+function viewTruth(){
+  return `<section class="card title-wrap">
+    <span class="title-crane" style="width:96px">${craneSVG()}</span>
+    <p class="section-eyebrow">밝혀진 진실</p>
+    <p class="story">스무 개의 기억 조각이 손끝에서 천천히 이어졌다.
+
+서로 다른 사람의 일이라 여겼던 기억들 —
+햇살 같던 아침도, 나란히 달리던 운동장도, 굳게 닫혔던 서랍도.
+
+그 모두는 사실, 한 소년의 것이었다.
+
+소년은 누구에게 버림받은 것이 아니었다.
+스스로 마음의 문을 닫고,
+자신 안의 작은 빛을 잊고 있었을 뿐.</p>
+    <div class="btn-row"><button class="btn btn-primary" data-act="toConsolation">소년에게 마음을 전하기</button></div>
+  </section>`;
+}
+
+function viewConsolation(){
+  const p=state.pick;
+  const made=(p.emotion&&p.image&&p.action)?sentenceStable(p.emotion,p.image,p.action):"";
+  const group=(label,key,items)=>`<div class="deck-group"><p class="deck-label">${label}</p><div class="deck">
+    ${items.map(it=>`<button class="chip ${p[key]===it?'sel':''}" data-act="card" data-key="${key}" data-val="${it}">${it}</button>`).join("")}
+    </div></div>`;
+  const ready=p.emotion&&p.image&&p.action;
+  return `<section class="card">
+    <p class="section-eyebrow">위로의 문장 만들기</p>
+    <p class="scene" style="text-align:center">이제 당신이 소년에게 마음을 전할 차례입니다.<br/>세 장의 카드를 한 장씩 골라, 위로의 말을 완성해 주세요.</p>
+    ${group("마음","emotion",CARDS.emotion)}${group("그림","image",CARDS.image)}${group("움직임","action",CARDS.action)}
+    <p class="made-line">${made?`<span class="glow">“${made}”</span>`:`세 장을 모두 고르면 문장이 완성됩니다.`}</p>
+    <div class="btn-row"><button class="btn btn-primary" data-act="toEnding" ${ready?'':'disabled'}>이 마음을 소년에게 전하기</button></div>
+  </section>`;
+}
+
+function viewEnding(){
+  const p=state.pick, made=sentenceStable(p.emotion,p.image,p.action);
+  const pct=Math.round(state.clean/TOTAL*100);
+  let title,story;
+  if(state.clean>=19){title="별자리가 된 기억";
+    story=`소년은 자신의 마음을 온전히 되찾았다.
+밤하늘에 흩어져 있던 기억들이, 하나둘 별자리처럼 이어졌다.
+
+소년이 조용히 말했다.
+
+<span class="story-quote">"누군가가 나를 구해주길 기다렸어.
+그런데 잊고 있었어.
+내 안에도 작은 별 하나가 있었다는 걸."</span>
+
+파란 종이학이 마침내 날개를 활짝 폈다.`;}
+  else if(state.clean>=17){title="다시, 한 걸음";
+    story=`소년은 흩어졌던 기억을 대부분 되찾았다.
+아직 흐릿한 조각이 남아 있지만, 괜찮다.
+
+소년은 서랍 속 파란 종이학을 손바닥 위에 올리고,
+천천히, 다시 앞으로 한 걸음을 내디뎠다.`;}
+  else{title="작은 빛 하나";
+    story=`소년은 아직 자신의 마음을 완전히 찾지는 못했다.
+많은 기억이 여전히 어둠 속에 잠겨 있다.
+
+그래도 — 구겨진 종이학의 날개 사이로
+작은 빛 하나가 새어 나오고 있었다.
+그것만으로도, 밤은 조금 덜 어두웠다.`;}
+  return `<section class="card title-wrap">
+    ${constellationSVG(state.restored)}
+    <span class="title-crane">${craneSVG()}</span>
+    <p class="section-eyebrow">엔딩 · 복원률 ${pct}% · 찾은 종이학 ${state.cranesTapped}/${CRANE_TOTAL}</p>
+    <h1 class="title" style="font-size:clamp(1.7rem,6vw,2.3rem)">${title}</h1>
+    <p class="story">${story}</p>
+    <p class="made-line"><span class="glow">당신이 전한 마음 — “${made}”</span></p>
+    <div class="btn-row"><button class="btn btn-primary" data-act="restart">처음부터 다시</button></div>
+  </section>`;
+}
+
+function viewGameOver(){
+  return `<section class="card title-wrap">
+    <p class="over-noise">… 노이즈에 잠식되었습니다 …</p>
+    <p class="over-sub">마음의 등불이 모두 꺼지고, 기억은 다시 어둠 속으로 흩어졌습니다.<br/>하지만 조사는 언제든 다시 시작할 수 있어요.</p>
+    <div class="btn-row"><button class="btn btn-primary" data-act="restart">다시 시작하기</button></div>
+  </section>`;
+}
+
+/* =========================================================================
+   9) 이벤트 처리
+   ========================================================================= */
+function bind(){ app.querySelectorAll("[data-act]").forEach(el=>el.addEventListener("click",onAction)); }
+
+function enterMemory(){ state.tries=0; state.solved=false; state.wrong=[]; state.clueOpen=false; state.craneFound=false; }
+
+// 현재 기억을 끝내고 다음 단계로 진행 (마지막→진실, 16번째 진입 직전→마음 잇기 1회)
+function advance(){
+  if(state.index>=TOTAL-1){ state.screen="truth"; return; }
+  state.index+=1;
+  if(!state.sawLink && state.index===15){ state.sawLink=true; state.screen="link"; state.linkSel=[]; state.linkDone=false; enterMemory(); return; }
+  state.screen="memory"; enterMemory();
+}
+
+function onAction(e){
+  const el=e.currentTarget, act=el.getAttribute("data-act");
+  switch(act){
+    case "start": state=newState(); state.screen="memory"; enterMemory(); save(); render(); break;
+    case "continue": { const s=load(); if(s){state=s; render();} break; }
+
+    case "clue": state.clueOpen=true; save(); render(); break;
+
+    case "findcrane": {
+      if(!state.craneFound){
+        state.craneFound=true;
+        state.cranesTapped+=1;
+        // 작은 반짝임 효과
+        const wrap=document.getElementById("dio");
+        if(wrap){const sp=document.createElement("span"); sp.className="sparkle";
+          sp.style.right="20px"; sp.style.bottom="44px"; sp.textContent="✦ 발견!"; wrap.appendChild(sp);}
+        el.classList.add("found");
+      }
+      break;
+    }
+
+    case "pick": {
+      if(state.solved) return;
+      const i=parseInt(el.getAttribute("data-i"),10);
+      const m=MEMORIES[state.index];
+      if(i===m.answer){
+        state.solved=true;
+        state.restored+=1;
+        if(state.tries===0) state.clean+=1;          // 첫 시도 정답 = 깨끗한 복원
+        if(m.crane) state.craneLog+=1;               // 종이학 기억 복원 기록
+        // 종이학 3개째(=다섯 번째 기억) 복원 시, '다음' 단계에서 직감 연출 예약
+        if(!state.sawRealize && state.craneLog>=3) state.pendingRealize=true;
+        save(); render();
+      } else {
+        if(!state.wrong.includes(i)) state.wrong.push(i);
+        state.tries+=1;
+        state.lanterns-=1;
+        if(state.lanterns<=0){ state.screen="gameover"; render(); clearSave(); return; }
+        save(); render();
+      }
+      break;
+    }
+
+    case "closeRealize": advance(); save(); render(); break;
+
+    case "next": {
+      // 직감 연출이 예약돼 있으면 먼저 보여 준다(인덱스는 아직 그대로)
+      if(state.pendingRealize){ state.pendingRealize=false; state.sawRealize=true; state.screen="realize"; save(); render(); break; }
+      advance(); save(); render();
+      break;
+    }
+
+    case "frag": {
+      if(state.linkDone) return;
+      const i=parseInt(el.getAttribute("data-i"),10);
+      const k=state.linkSel.indexOf(i);
+      if(k>=0) state.linkSel.splice(k,1); else state.linkSel.push(i);
+      save(); render(); break;
+    }
+    case "submitLink": state.linkDone=true; save(); render(); break;
+    case "closeLink": state.screen="memory"; save(); render(); break;
+
+    case "toConsolation": state.screen="consolation"; save(); render(); break;
+    case "card": {
+      const key=el.getAttribute("data-key"), val=el.getAttribute("data-val");
+      state.pick[key]=(state.pick[key]===val)?null:val; save(); render(); break;
+    }
+    case "toEnding": if(state.pick.emotion&&state.pick.image&&state.pick.action){state.screen="ending"; save(); render();} break;
+    case "restart": clearSave(); state=newState(); render(); break;
+  }
+}
+
+/* =========================================================================
+   10) 배경 별 + 떠다니는 종이학
+   ========================================================================= */
+(function buildStars(){
+  const wrap=document.getElementById("stars"), n=80, frag=document.createDocumentFragment();
+  for(let i=0;i<n;i++){
+    const s=document.createElement("span"); s.className="star";
+    s.style.left=Math.random()*100+"%"; s.style.top=Math.random()*100+"%";
+    const sz=Math.random()*2+1; s.style.width=sz+"px"; s.style.height=sz+"px";
+    s.style.setProperty("--dur",(Math.random()*4+3)+"s"); s.style.setProperty("--delay",(Math.random()*5)+"s");
+    frag.appendChild(s);
+  }
+  wrap.appendChild(frag);
+  document.getElementById("driftCrane").innerHTML=craneSVG("var(--crane)");
+})();
+
+/* 시작은 항상 제목 화면(저장이 있으면 '이어서 하기' 제공) */
+state.screen="title";
+render();
+</script>
+</body>
+</html>
